@@ -417,6 +417,25 @@ em{font-style:normal;background:linear-gradient(transparent 58%, var(--gold-soft
 .exam-nav{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:20px;}
 .exam-nav .btn{flex:1;}
 
+/* 刷题首页：进度大卡 */
+.exam-prog{margin-top:16px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:20px 18px;box-shadow:var(--shadow);}
+.exam-prog .ep-top{display:flex;align-items:center;justify-content:space-between;font-size:.82em;color:var(--ink-3);}
+.exam-prog .ep-pct{font-weight:700;color:var(--brand);font-size:1.05em;}
+.exam-prog .ep-num{margin:6px 0 14px;line-height:1;}
+.exam-prog .ep-num b{font-size:2.9em;font-weight:800;color:var(--ink);letter-spacing:-.02em;font-variant-numeric:tabular-nums;}
+.exam-prog .ep-num span{font-size:1.05em;color:var(--ink-3);margin-left:4px;}
+.exam-prog .ep-bar{height:9px;border-radius:99px;background:var(--bg-soft);overflow:hidden;}
+.exam-prog .ep-bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--brand),var(--brand-2));transition:width .5s ease;}
+.exam-prog .ep-foot{margin-top:11px;font-size:.78em;color:var(--ink-3);line-height:1.6;}
+.exam-start{margin-top:14px;width:100%;display:flex;align-items:center;gap:14px;text-align:left;background:var(--brand);color:#fff;border:0;border-radius:var(--radius);padding:16px 18px;box-shadow:var(--shadow);cursor:pointer;}
+.exam-start:active{transform:scale(.99);}
+.exam-start .es-icon{font-size:1.1em;width:34px;height:34px;flex:none;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.2);border-radius:50%;}
+.exam-start .es-text{flex:1;display:flex;flex-direction:column;gap:3px;}
+.exam-start .es-text b{font-size:1.02em;}
+.exam-start .es-text small{font-size:.76em;opacity:.85;}
+.exam-start .es-arrow{font-size:1.6em;opacity:.9;}
+.exam-reset{display:block;margin:16px auto 0;background:none;border:0;color:var(--ink-3);font-size:.8em;text-decoration:underline;cursor:pointer;padding:6px;}
+
 /* 空状态 */
 .empty{text-align:center;padding:52px 20px;color:var(--ink-3);}
 .empty .ei{font-size:2.6em;margin-bottom:10px;opacity:.6;}
