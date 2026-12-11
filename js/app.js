@@ -6,6 +6,12 @@
   var THEMES = ['light', 'dark'];
   var FONT_SIZES = [15.5, 17, 19];
 
+  /* 题库：三科各自可选 */
+  function examBank() { return window.EXAM_BANK || {}; }
+  function examSubjects() { return ['math', 'logic', 'english']; }
+  function examList(sub) { var b = examBank()[sub]; return b ? (b.items || []) : []; }
+  function examSubject(sub) { return examBank()[sub] || null; }
+
   var SUBJECTS = {
     math: {
       key: 'math', name: '数学', en: 'QUANT', icon: '∑',
@@ -29,7 +35,7 @@
 
   /* ---------------- 存储 ---------------- */
   function defaults() {
-    return { progress: {}, wrong: [], vocab: {}, font: 1, theme: 'light', exam: '2026-12-26' };
+    return { progress: {}, wrong: [], vocab: {}, examDone: {}, font: 1, theme: 'light', exam: '2026-12-26' };
   }
   var db = defaults();
   try {
@@ -155,6 +161,7 @@
     if (p[0] === 'words') return p[1] ? { name: 'wordDrill', gid: p[1] } : { name: 'words' };
     if (p[0] === 'recite') return { name: 'recite' };
     if (p[0] === 'wrong') return { name: 'wrong' };
+    if (p[0] === 'exam') return p[1] ? { name: 'examDetail', sub: p[1], qid: p[2] } : { name: 'exam' };
     return { name: 'home' };
   }
 
@@ -181,6 +188,8 @@
     else if (r.name === 'wordDrill') body = viewWordDrill(r.gid);
     else if (r.name === 'recite') body = viewRecite();
     else if (r.name === 'wrong') body = viewWrong();
+    else if (r.name === 'exam') body = viewExam();
+    else if (r.name === 'examDetail') body = viewExamDetail(r.sub, r.qid);
 
     var tabbar = renderTabbar(r);
     viewEl.innerHTML = top + '<div class="page" id="page">' + body + '</div>' + tabbar;
@@ -202,6 +211,8 @@
     if (r.name === 'words') { title = '单词'; back = '#/'; }
     if (r.name === 'wordDrill') { title = r.gid === 'review' ? '生词本' : '背单词'; back = '#/words'; }
     if (r.name === 'wrong') { title = '错题本'; back = '#/'; }
+    if (r.name === 'exam') { title = '刷题'; back = '#/'; }
+    if (r.name === 'examDetail') { title = '真题精练'; back = '#/exam'; }
 
     var fsIcon = ['A', 'A', 'A'][db.font] || 'A';
     var fsSize = ['.85em', '1em', '1.15em'][db.font] || '1em';
@@ -224,6 +235,7 @@
   function renderTabbar(r) {
     var active = r.name === 'wrong' ? 'wrong'
       : r.name === 'recite' ? 'recite'
+      : (r.name === 'exam' || r.name === 'examDetail') ? 'exam'
       : (r.name === 'words' || r.name === 'wordDrill') ? 'vocab'
       : (r.name === 'list' || r.name === 'learn') && r.sub === 'math' ? 'math'
       : (r.name === 'list' || r.name === 'learn') && r.sub === 'logic' ? 'logic'
@@ -240,6 +252,7 @@
       t('english', 'A', '英语', '#/list/english') +
       t('vocab', 'W', '单词', '#/words') +
       t('recite', '❖', '必背', '#/recite') +
+      t('exam', '✎', '刷题', '#/exam') +
       t('wrong', '✦', '错题本', '#/wrong') +
       '</div></div>';
   }
@@ -322,6 +335,26 @@
           '<div class="subj-arrow">›</div>' +
         '</div></button>';
     }
+
+    // 刷题
+    var examTotal = 0;
+    examSubjects().forEach(function (k) { examTotal += examList(k).length; });
+    var examDone = 0;
+    examSubjects().forEach(function (k) {
+      examList(k).forEach(function (q) { if (db.examDone && db.examDone[q.id]) examDone++; });
+    });
+    html += '<div class="sec-title"><h2>刷真题</h2><span>' + examTotal + ' 道 · 按科目分类</span></div>' +
+      '<button class="subj" data-nav="#/exam" style="--accent:var(--brand);--tint:var(--brand-soft)">' +
+      '<div class="subj-top">' +
+        '<div class="subj-icon">✎</div>' +
+        '<div class="subj-meta">' +
+          '<div class="subj-name">真题精练 <small>近五年 + 大纲典型</small></div>' +
+          '<div class="subj-tag">' + (examDone ? '已做 ' + examDone + ' 道，' : '') + '每步解析，跟着真题走一遍</div>' +
+        '</div>' +
+        '<div class="subj-arrow">›</div>' +
+      '</div>' +
+      (examTotal ? '<div class="subj-prog"><i style="width:' + Math.round(examDone / examTotal * 100) + '%"></i></div>' : '') +
+      '</button>';
 
     // 错题
     var wn = db.wrong.length;
@@ -514,6 +547,100 @@
     return html;
   }
 
+  /* ---------------- 刷题：分科首页 ---------------- */
+  function viewExam() {
+    var html = '<div class="wrap">';
+    html += '<div class="learn-head">' +
+      '<div class="lh-eyebrow">真题精练</div>' +
+      '<div class="lh-title">按科目，刷真题</div>' +
+      '<div class="lh-meta">' +
+        '<span>近五年真题 + 大纲典型题</span><span>每步解析</span>' +
+      '</div>' +
+      '</div>';
+
+    html += '<div class="tip" style="margin-top:16px"><span class="tip-t">怎么用</span>' +
+      '每道题先自己选答案，再看分步解析一步步展开，最后对照点睛。选错的会进错题本，考前和章节错题一起复习。</div>';
+
+    examSubjects().forEach(function (key) {
+      var sub = examSubject(key);
+      if (!sub) return;
+      var items = sub.items || [];
+      var done = 0;
+      items.forEach(function (q) { if (db.examDone && db.examDone[q.id]) done++; });
+      var pct = items.length ? Math.round(done / items.length * 100) : 0;
+      var s = SUBJECTS[key] || { accent: 'var(--brand)', tint: 'var(--brand-soft)', name: sub.name, en: sub.en };
+      html += '<div class="sec-title"><h2>' + esc(sub.name) + '</h2><span>' + done + '/' + items.length + ' 题</span></div>' +
+        '<button class="subj" data-nav="#/exam/' + key + '" style="--accent:' + s.accent + ';--tint:' + s.tint + '">' +
+        '<div class="subj-top">' +
+          '<div class="subj-icon">' + (sub.icon || '✎') + '</div>' +
+          '<div class="subj-meta">' +
+            '<div class="subj-name">' + esc(sub.name) + '<small>' + esc(sub.en) + '</small></div>' +
+            '<div class="subj-tag">' + esc(sub.desc || '') + '</div>' +
+          '</div>' +
+          '<div class="subj-arrow">' + pct + '% ›</div>' +
+        '</div>' +
+        '<div class="subj-prog"><i style="width:' + pct + '%"></i></div>' +
+        '<div class="subj-foot"><span>' + items.length + ' 道题</span><span>已做 ' + done + ' 道</span></div>' +
+        '</button>';
+    });
+
+    html += '<div style="height:20px"></div></div>';
+    return html;
+  }
+
+  /* ---------------- 刷题：单题列表 + 逐题作答 ---------------- */
+  var examState = {};
+  function examQKey(sub, qid) { return sub + '-' + qid; }
+
+  function viewExamDetail(sub, qid) {
+    var bank = examSubject(sub);
+    var items = bank ? (bank.items || []) : [];
+    if (!items.length) return '<div class="wrap"><div class="empty"><div class="ei">?</div><p>这个科目还没有题</p></div></div>';
+
+    var idx = 0;
+    for (var i = 0; i < items.length; i++) if (items[i].id === qid) { idx = i; break; }
+    var q = items[idx];
+    var stateKey = examQKey(sub, q.id);
+    examState = { sub: sub, q: q, idx: idx, items: items, picked: null, checked: false, stepShown: 0, key: stateKey };
+
+    var s = SUBJECTS[sub] || { accent: 'var(--brand)', tint: 'var(--brand-soft)', name: bank.name };
+    var html = '<div class="wrap" style="--accent:' + s.accent + ';--tint:' + s.tint + '">';
+    html += '<div class="learn-head">' +
+      '<div class="lh-eyebrow">' + esc(bank.name) + ' · 第 ' + (idx + 1) + ' / ' + items.length + ' 题</div>' +
+      '<div class="lh-title">' + esc(q.tag || '真题精练') + '</div>' +
+      '<div class="lh-meta"><span>' + esc(q.src || '典型题') + '</span><span>先选答案，再看解析</span></div>' +
+      '</div>';
+
+    // 题干
+    html += '<div class="block">' +
+      '<div class="ex-q">' + q.q + '</div>' +
+      '<div class="opts">' + q.options.map(function (o, oi) {
+        return '<button class="opt" data-exopt="' + oi + '"><span class="k">' + letters(oi) + '</span><span>' + esc(o) + '</span></button>';
+      }).join('') + '</div>' +
+      '<div class="prac-foot"><button class="btn btn-fill btn-sm" data-excheck="1" disabled>确认答案</button></div>' +
+      '<div class="fb" id="exFb" style="display:none"></div>' +
+      '</div>';
+
+    // 分步解析
+    html += '<div class="block" id="exStepsBlock" style="display:none">' +
+      '<div class="block-h"><div class="bh-t">分步解析 <span class="badge">跟着走</span></div></div>' +
+      '<div style="margin-bottom:12px"><button class="btn btn-line btn-sm" data-exstep="1">看第 1 步</button></div>' +
+      '<div class="steps" id="exQSteps" style="display:flex"></div>' +
+      '<div class="point" id="exQPoint" style="display:none"></div>' +
+      '</div>';
+
+    // 上一题 / 下一题
+    html += '<div class="exam-nav">';
+    if (idx > 0) html += '<button class="btn btn-line" data-exnav="' + items[idx - 1].id + '">‹ 上一题</button>';
+    else html += '<span></span>';
+    if (idx < items.length - 1) html += '<button class="btn btn-line" data-exnav="' + items[idx + 1].id + '">下一题 ›</button>';
+    else html += '<button class="btn btn-line" data-nav="#/exam">做完收工 ✓</button>';
+    html += '</div>';
+
+    html += '<div style="height:16px"></div></div>';
+    return html;
+  }
+
   function viewLearn(sub, id) {
     var s = SUBJECTS[sub] || SUBJECTS.math;
     var ch = findChapter(sub, id);
@@ -625,7 +752,8 @@
 
     html += '<div style="height:16px"></div>';
     db.wrong.slice().reverse().forEach(function (w) {
-      var ch = findChapter(w.sub, w.chapter) || { title: '练习' };
+      var ch = findChapter(w.sub, w.chapter) ||
+        (w.chapter === 'exam-bank' ? { title: '真题 · ' + (examSubject(w.sub) ? examSubject(w.sub).name : '题库') } : { title: '练习' });
 
       // 其他选项为什么错
       var wl = '';
@@ -970,6 +1098,7 @@
     }
 
     if (r.name === 'learn' && learnState.ch) bindLearn();
+    if (r.name === 'examDetail' && examState.q) bindExamDetail();
     if (r.name === 'wordDrill' && drill) bindDrillCard();
 
     // 错题删除
@@ -1001,6 +1130,104 @@
           if (!list.classList.contains('hide')) return;
           row.classList.toggle('on');
         });
+      });
+    });
+  }
+
+  /* ---------------- 刷题：交互 ---------------- */
+  function bindExamDetail() {
+    var q = examState.q;
+    var page = $('#page');
+
+    // 选项：选择
+    page.querySelectorAll('[data-exopt]').forEach(function (el) {
+      el.addEventListener('click', function () {
+        if (examState.checked) return;
+        var oi = parseInt(el.getAttribute('data-exopt'), 10);
+        examState.picked = oi;
+        page.querySelectorAll('[data-exopt]').forEach(function (o) { o.classList.remove('sel'); });
+        el.classList.add('sel');
+        var cb = page.querySelector('[data-excheck]');
+        if (cb) cb.disabled = false;
+      });
+    });
+
+    // 确认答案
+    var checkBtn = page.querySelector('[data-excheck]');
+    if (checkBtn) checkBtn.addEventListener('click', function () {
+      if (examState.picked == null) { toast('先选一个答案'); return; }
+      examState.checked = true;
+      var pick = examState.picked;
+
+      // 标出对错 + 错误选项的错因
+      page.querySelectorAll('[data-exopt]').forEach(function (o, oi) {
+        o.classList.add('locked');
+        o.classList.remove('sel');
+        if (oi === q.answer) o.classList.add('right');
+        else if (oi === pick) o.classList.add('wrong');
+        if (oi !== q.answer && q.why && q.why[oi] && !o.querySelector('.opt-why')) {
+          var ws = document.createElement('span');
+          ws.className = 'opt-why';
+          ws.innerHTML = q.why[oi];
+          o.appendChild(ws);
+        }
+      });
+
+      var fb = $('#exFb');
+      var ok = (pick === q.answer);
+      fb.style.display = 'block';
+      fb.className = 'fb ' + (ok ? 'ok' : 'no');
+      fb.innerHTML = '<span class="fb-t">' + (ok ? '答对了' : '这题错了，看分步解析') + '</span>' +
+        '正确答案：<b>' + letters(q.answer) + '. ' + esc(q.options[q.answer]) + '</b>';
+      checkBtn.style.display = 'none';
+
+      // 解锁分步解析区
+      var stepBlock = $('#exStepsBlock');
+      if (stepBlock) stepBlock.style.display = 'block';
+
+      // 答对记进度；答错进错题本
+      if (!db.examDone) db.examDone = {};
+      db.examDone[q.id] = ok ? 2 : 1;
+      if (!ok) {
+        var wid = 'exam-' + examState.key;
+        var exists = db.wrong.some(function (w) { return w.id === wid; });
+        if (!exists) {
+          db.wrong.push({
+            id: wid, sub: examState.sub, chapter: 'exam-bank',
+            q: q.q, options: q.options, answer: q.answer, pick: pick,
+            why: q.why || null, explain: q.point || '', ts: Date.now()
+          });
+        }
+      }
+      save();
+    });
+
+    // 分步解析：逐步展开
+    var stepBtn = page.querySelector('[data-exstep]');
+    if (stepBtn) stepBtn.addEventListener('click', function () {
+      var box = $('#exQSteps');
+      var shown = examState.stepShown;
+      if (shown < q.steps.length) {
+        var d = document.createElement('div');
+        d.className = 'step';
+        d.innerHTML = q.steps[shown];
+        box.appendChild(d);
+        examState.stepShown = shown + 1;
+      }
+      if (examState.stepShown >= q.steps.length) {
+        var pt = $('#exQPoint');
+        if (pt && q.point) { pt.style.display = 'block'; pt.innerHTML = '<b>点睛：</b>' + q.point; }
+        stepBtn.textContent = '已看完 ✓';
+        stepBtn.disabled = true;
+      } else {
+        stepBtn.textContent = '下一步（' + (examState.stepShown + 1) + '/' + q.steps.length + '）';
+      }
+    });
+
+    // 上一题 / 下一题
+    page.querySelectorAll('[data-exnav]').forEach(function (el) {
+      el.addEventListener('click', function () {
+        nav('#/exam/' + examState.sub + '/' + el.getAttribute('data-exnav'));
       });
     });
   }

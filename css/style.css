@@ -413,6 +413,10 @@ em{font-style:normal;background:linear-gradient(transparent 58%, var(--gold-soft
 .tab .ti{font-size:1.32em;line-height:1.2;}
 .tab.on{color:var(--brand);}
 
+/* 刷题页：上一题 / 下一题 */
+.exam-nav{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:20px;}
+.exam-nav .btn{flex:1;}
+
 /* 空状态 */
 .empty{text-align:center;padding:52px 20px;color:var(--ink-3);}
 .empty .ei{font-size:2.6em;margin-bottom:10px;opacity:.6;}
@@ -626,8 +630,8 @@ em{font-style:normal;background:linear-gradient(transparent 58%, var(--gold-soft
 .wd-acts{margin-top:22px;display:flex;flex-direction:column;gap:10px;}
 
 @media (max-width:420px){
-  .tab{font-size:.62em;padding:8px 0 9px;}
-  .tab .ti{font-size:1.3em;}
+  .tab{font-size:.58em;padding:8px 0 9px;}
+  .tab .ti{font-size:1.25em;}
   .wc-word{font-size:1.95em;}
   .wcard{padding:30px 18px 24px;min-height:240px;}
 }
