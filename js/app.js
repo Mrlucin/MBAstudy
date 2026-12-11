@@ -12,31 +12,44 @@
   function examList(sub) { var b = examBank()[sub]; return b ? (b.items || []) : []; }
   function examSubject(sub) { return examBank()[sub] || null; }
 
-  /* ---------------- 刷题：统一随机题池 ----------------
-     把真题 + 各章节例题(examples) + 各章节练习(practices) 拍平成一张表。
-     每题统一字段：id(全局唯一) / sub / subjectName / tag / src / q / options /
+  /* ---------------- 刷题：三科独立随机题池 ----------------
+     每个科目一张独立题池：新编大纲模拟题(QBANK_*) + 真题 + 章节例题 + 章节练习。
+     统一字段：id(全局唯一) / sub / subjectName / tag / src / q / options /
      answer / steps(分步解析) / point(点睛) / why(逐选项错因) / chapter。
-     practices 原本只有一段 explain，这里包成单步 steps，保证体验一致。 */
-  var _examPool = null;
-  function buildExamPool() {
-    if (_examPool) return _examPool;
-    var pool = [];
+     进度按科统计；抽题限定在所选科目内。 */
+  var QBANK_VAR = { math: 'QBANK_MATH', logic: 'QBANK_LOGIC', english: 'QBANK_ENGLISH' };
+  var _examPools = null;
+  function buildExamPools() {
+    if (_examPools) return _examPools;
+    var pools = { math: [], logic: [], english: [] };
     var OW = window.OPTION_WHY || {};
-    // 1) 真题（exam-bank）
+    // 1) 新编大纲模拟题（每科 300+）
+    ['math', 'logic', 'english'].forEach(function (sub) {
+      var arr = window[QBANK_VAR[sub]] || [];
+      var sname = (SUBJECTS[sub] || {}).name || sub;
+      arr.forEach(function (q, i) {
+        pools[sub].push({
+          id: 'qb-' + sub + '-' + q.id, sub: sub, subjectName: sname,
+          tag: q.tag || '大纲模拟题', src: q.src || '大纲模拟题',
+          q: q.q, options: q.options, answer: q.answer,
+          steps: q.steps || [], point: q.point || '', why: q.why || [], chapter: 'qbank'
+        });
+      });
+    });
+    // 2) 真题（exam-bank）
     ['math', 'logic', 'english'].forEach(function (sub) {
       var b = examBank()[sub];
       (b && b.items || []).forEach(function (q) {
-        pool.push({
+        pools[sub].push({
           id: 'bk-' + sub + '-' + q.id, sub: sub,
           subjectName: (SUBJECTS[sub] && SUBJECTS[sub].name) || b.name,
           tag: q.tag || '', src: q.src || '真题',
           q: q.q, options: q.options, answer: q.answer,
-          steps: q.steps || [], point: q.point || '', why: q.why || [],
-          chapter: 'exam-bank'
+          steps: q.steps || [], point: q.point || '', why: q.why || [], chapter: 'exam-bank'
         });
       });
     });
-    // 2) 章节例题 + 章节练习
+    // 3) 章节例题 + 章节练习
     var groups = [
       { sub: 'math', chs: window.MATH_CHAPTERS || [] },
       { sub: 'logic', chs: window.LOGIC_CHAPTERS || [] },
@@ -46,7 +59,7 @@
       var sname = (SUBJECTS[g.sub] && SUBJECTS[g.sub].name) || g.sub;
       g.chs.forEach(function (ch) {
         (ch.examples || []).forEach(function (q, i) {
-          pool.push({
+          pools[g.sub].push({
             id: 'ex-' + ch.id + '-' + i, sub: g.sub, subjectName: sname,
             tag: q.tag || ch.title, src: ch.title || '',
             q: q.q, options: q.options, answer: q.answer,
@@ -55,7 +68,7 @@
           });
         });
         (ch.practices || []).forEach(function (q, i) {
-          pool.push({
+          pools[g.sub].push({
             id: 'pr-' + ch.id + '-' + i, sub: g.sub, subjectName: sname,
             tag: '章节练习', src: ch.title || '',
             q: q.q, options: q.options, answer: q.answer,
@@ -65,22 +78,23 @@
         });
       });
     });
-    _examPool = pool;
-    return pool;
+    _examPools = pools;
+    return pools;
   }
-  function findPoolQ(id) {
-    var pool = buildExamPool();
+  function examPool(sub) { return (buildExamPools()[sub]) || []; }
+  function findPoolQ(sub, id) {
+    var pool = examPool(sub);
     for (var i = 0; i < pool.length; i++) if (pool[i].id === id) return pool[i];
     return null;
   }
-  function examDoneCount() {
-    var pool = buildExamPool(), n = 0;
+  function examDoneCount(sub) {
+    var pool = examPool(sub), n = 0;
     for (var i = 0; i < pool.length; i++) if (db.examDone && db.examDone[pool[i].id]) n++;
     return n;
   }
-  /* 随机抽一道没做过的题；exclude 可排除当前题 */
-  function pickRandomUndone(excludeId) {
-    var pool = buildExamPool(), cand = [];
+  /* 在指定科目内随机抽一道没做过的题；exclude 可排除当前题 */
+  function pickRandomUndone(sub, excludeId) {
+    var pool = examPool(sub), cand = [];
     for (var i = 0; i < pool.length; i++) {
       var q = pool[i];
       if (q.id === excludeId) continue;
@@ -239,7 +253,10 @@
     if (p[0] === 'words') return p[1] ? { name: 'wordDrill', gid: p[1] } : { name: 'words' };
     if (p[0] === 'recite') return { name: 'recite' };
     if (p[0] === 'wrong') return { name: 'wrong' };
-    if (p[0] === 'exam') return (p[1] === 'q' && p[2]) ? { name: 'examDetail', qid: p[2] } : { name: 'exam' };
+    if (p[0] === 'exam') {
+      if (p[2] === 'q' && p[3]) return { name: 'examDetail', sub: p[1], qid: p[3] };
+      return { name: 'exam' };
+    }
     return { name: 'home' };
   }
 
@@ -267,7 +284,7 @@
     else if (r.name === 'recite') body = viewRecite();
     else if (r.name === 'wrong') body = viewWrong();
     else if (r.name === 'exam') body = viewExam();
-    else if (r.name === 'examDetail') body = viewExamDetail(r.qid);
+    else if (r.name === 'examDetail') body = viewExamDetail(r.sub, r.qid);
 
     var tabbar = renderTabbar(r);
     viewEl.innerHTML = top + '<div class="page" id="page">' + body + '</div>' + tabbar;
@@ -290,7 +307,7 @@
     if (r.name === 'wordDrill') { title = r.gid === 'review' ? '生词本' : '背单词'; back = '#/words'; }
     if (r.name === 'wrong') { title = '错题本'; back = '#/'; }
     if (r.name === 'exam') { title = '刷题'; back = '#/'; }
-    if (r.name === 'examDetail') { title = '随机刷题'; back = '#/exam'; }
+    if (r.name === 'examDetail') { title = (SUBJECTS[r.sub] ? SUBJECTS[r.sub].name + '刷题' : '刷题'); back = '#/exam'; }
 
     var fsIcon = ['A', 'A', 'A'][db.font] || 'A';
     var fsSize = ['.85em', '1em', '1.15em'][db.font] || '1em';
@@ -415,15 +432,15 @@
     }
 
     // 刷题
-    var examTotal = buildExamPool().length;
-    var examDone = examDoneCount();
-    html += '<div class="sec-title"><h2>随机刷题</h2><span>' + examDone + ' / ' + examTotal + ' 道</span></div>' +
+    var examTotal = 0, examDone = 0;
+    ['math', 'logic', 'english'].forEach(function (s) { examTotal += examPool(s).length; examDone += examDoneCount(s); });
+    html += '<div class="sec-title"><h2>分科刷题</h2><span>' + examDone + ' / ' + examTotal + ' 道</span></div>' +
       '<button class="subj" data-nav="#/exam" style="--accent:var(--brand);--tint:var(--brand-soft)">' +
       '<div class="subj-top">' +
         '<div class="subj-icon">✎</div>' +
         '<div class="subj-meta">' +
-          '<div class="subj-name">随机刷题 <small>真题 + 章节例题</small></div>' +
-          '<div class="subj-tag">' + (examDone ? '已做 ' + examDone + ' / ' + examTotal + ' 道，' : '') + '随机抽没做过的，每步解析</div>' +
+          '<div class="subj-name">分科刷题 <small>数学 · 逻辑 · 英语二</small></div>' +
+          '<div class="subj-tag">' + (examDone ? '已做 ' + examDone + ' 道，' : '') + '每科随机抽没做过的，每步解析</div>' +
         '</div>' +
         '<div class="subj-arrow">' + (examTotal ? Math.round(examDone / examTotal * 100) : 0) + '% ›</div>' +
       '</div>' +
@@ -623,42 +640,37 @@
 
   /* ---------------- 刷题：只显示进度 + 随机抽题入口 ---------------- */
   function viewExam() {
-    var pool = buildExamPool();
-    var total = pool.length;
-    var done = examDoneCount();
-    var pct = total ? Math.round(done / total * 100) : 0;
     var html = '<div class="wrap">';
-
     html += '<div class="learn-head">' +
-      '<div class="lh-eyebrow">RANDOM PRACTICE</div>' +
-      '<div class="lh-title">随机刷题</div>' +
+      '<div class="lh-eyebrow">SUBJECT PRACTICE</div>' +
+      '<div class="lh-title">分科刷题</div>' +
       '<div class="lh-meta">' +
-        '<span>真题 + 各章节例题 + 练习</span><span>做过的不再出现</span>' +
+        '<span>数学 · 逻辑 · 英语二</span><span>每科随机抽没做过的</span>' +
       '</div>' +
       '</div>';
 
-    // 进度大卡
-    html += '<div class="exam-prog">' +
-      '<div class="ep-top"><span>已做进度</span><span class="ep-pct">' + pct + '%</span></div>' +
-      '<div class="ep-num"><b>' + done + '</b><span> / ' + total + ' 道</span></div>' +
-      '<div class="ep-bar"><i style="width:' + pct + '%"></i></div>' +
-      '<div class="ep-foot">' + (done >= total && total ? '题库已刷完，可从下方清零重刷' : '系统从没做过的题里随机抽，做完一道进度 +1') + '</div>' +
-      '</div>';
+    html += '<div class="tip" style="margin-top:4px"><span class="tip-t">规则</span>' +
+      '选一个科目开始。每科从没做过的题里随机抽题，先自己选答案，再分步展开解析、对照点睛。做错自动进错题本，各科进度各自独立。</div>';
 
-    // 开始/继续刷题按钮
-    html += '<button class="exam-start" data-ex-start="1">' +
-      '<span class="es-icon">▶</span>' +
-      '<span class="es-text"><b>' + (done ? '继续刷题' : '开始刷题') + '</b><small>' +
-        (total - done > 0 ? '还有 ' + (total - done) + ' 道没做过' : '全部已做完') + '</small></span>' +
-      '<span class="es-arrow">›</span>' +
-      '</button>';
-
-    html += '<div class="tip" style="margin-top:16px"><span class="tip-t">规则</span>' +
-      '每次随机抽一道没做过的题。先自己选答案，再分步展开解析、对照点睛。做错自动进错题本，做过的题下次不再抽到。</div>';
-
-    if (done > 0) {
-      html += '<button class="exam-reset" data-ex-reset="1">清零刷题进度，从头再刷</button>';
-    }
+    ['math', 'logic', 'english'].forEach(function (sub) {
+      var s = SUBJECTS[sub];
+      var total = examPool(sub).length;
+      var done = examDoneCount(sub);
+      var pct = total ? Math.round(done / total * 100) : 0;
+      html += '<div class="exam-subj" data-ex-start="' + sub + '" style="--accent:' + s.accent + ';--tint:' + s.tint + '">' +
+        '<div class="es-top">' +
+          '<div class="es-ico">' + s.icon + '</div>' +
+          '<div class="es-meta">' +
+            '<div class="es-name">' + esc(s.name) + ' <small>' + esc(s.en) + '</small></div>' +
+            '<div class="es-tag">' + esc(s.tag || '') + '</div>' +
+          '</div>' +
+          '<div class="es-go">' + pct + '% ›</div>' +
+        '</div>' +
+        '<div class="es-bar"><i style="width:' + pct + '%"></i></div>' +
+        '<div class="es-foot"><span>已做 ' + done + ' / ' + total + ' 道</span>' +
+          '<span>' + (done >= total && total ? '已刷完，点此清零重刷' : (done ? '继续刷题' : '开始刷题')) + '</span></div>' +
+        '</div>';
+    });
 
     html += '<div style="height:20px"></div></div>';
     return html;
@@ -667,14 +679,14 @@
   /* ---------------- 刷题：随机单题 + 逐题作答 ---------------- */
   var examState = {};
 
-  function viewExamDetail(qid) {
-    var q = findPoolQ(qid);
+  function viewExamDetail(sub, qid) {
+    var q = findPoolQ(sub, qid);
     if (!q) {
       return '<div class="wrap"><div class="empty"><div class="ei">?</div><p>这道题不在题库里</p>' +
         '<button class="btn btn-line" data-nav="#/exam">回到刷题</button></div></div>';
     }
-    var total = buildExamPool().length;
-    var done = examDoneCount();
+    var total = examPool(sub).length;
+    var done = examDoneCount(sub);
     examState = { q: q, picked: null, checked: false, stepShown: 0, key: q.id };
 
     var s = SUBJECTS[q.sub] || { accent: 'var(--brand)', tint: 'var(--brand-soft)', name: q.subjectName || '刷题' };
@@ -703,10 +715,10 @@
       '<div class="point" id="exQPoint" style="display:none"></div>' +
       '</div>';
 
-    // 下一题（随机未做）
+    // 下一题（本科随机未做）
     html += '<div class="exam-nav">' +
-      '<button class="btn btn-line" data-nav="#/exam">返回刷题</button>' +
-      '<button class="btn btn-fill" data-ex-next="1">下一题（随机未做）›</button>' +
+      '<button class="btn btn-line" data-nav="#/exam">返回选科</button>' +
+      '<button class="btn btn-fill" data-ex-next="1">下一题（本科随机未做）›</button>' +
       '</div>';
 
     html += '<div style="height:16px"></div></div>';
@@ -1210,16 +1222,22 @@
   /* ---------------- 刷题：交互 ---------------- */
   function bindExamHome() {
     var page = $('#page');
-    var startBtn = page.querySelector('[data-ex-start]');
-    if (startBtn) startBtn.addEventListener('click', function () {
-      var q = pickRandomUndone();
-      if (q) nav('#/exam/q/' + q.id);
-      else toast('题库已全部刷完，可清零后重刷');
-    });
-    var resetBtn = page.querySelector('[data-ex-reset]');
-    if (resetBtn) resetBtn.addEventListener('click', function () {
-      if (!window.confirm('确定清零刷题进度？做错的题仍会留在错题本里。')) return;
-      db.examDone = {}; save(); render(); toast('刷题进度已清零');
+    page.querySelectorAll('[data-ex-start]').forEach(function (card) {
+      card.addEventListener('click', function () {
+        var sub = card.getAttribute('data-ex-start');
+        if (!SUBJECTS[sub]) return;
+        var total = examPool(sub).length, done = examDoneCount(sub);
+        if (done >= total && total) {
+          if (!window.confirm(SUBJECTS[sub].name + '题库已刷完，清零这一科的进度重新刷？')) return;
+          // 只清本科进度
+          examPool(sub).forEach(function (q) { if (db.examDone) delete db.examDone[q.id]; });
+          save(); render(); toast(SUBJECTS[sub].name + '进度已清零');
+          return;
+        }
+        var q = pickRandomUndone(sub);
+        if (q) nav('#/exam/' + sub + '/q/' + q.id);
+        else toast('这一科暂时没有题了');
+      });
     });
   }
 
@@ -1312,12 +1330,12 @@
       }
     });
 
-    // 下一题：随机抽一道没做过的（排除当前题）
+    // 下一题：本科随机抽一道没做过的（排除当前题）
     var nextBtn = page.querySelector('[data-ex-next]');
     if (nextBtn) nextBtn.addEventListener('click', function () {
-      var nq = pickRandomUndone(q.id);
-      if (nq) nav('#/exam/q/' + nq.id);
-      else { toast('题库已全部刷完，先清零再重刷'); nav('#/exam'); }
+      var nq = pickRandomUndone(q.sub, q.id);
+      if (nq) nav('#/exam/' + q.sub + '/q/' + nq.id);
+      else { toast(SUBJECTS[q.sub].name + '这一科刷完了，回选科页清零可重刷'); nav('#/exam'); }
     });
   }
 
