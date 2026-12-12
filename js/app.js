@@ -59,6 +59,9 @@
       var sname = (SUBJECTS[g.sub] && SUBJECTS[g.sub].name) || g.sub;
       g.chs.forEach(function (ch) {
         (ch.examples || []).forEach(function (q, i) {
+          /* 统一题池只收五选一：章节里的四选项示例（英语二原题型）留在章节页，
+             避免同一个题池里两种选项数混排 */
+          if (!q.options || q.options.length !== 5) return;
           pools[g.sub].push({
             id: 'ex-' + ch.id + '-' + i, sub: g.sub, subjectName: sname,
             tag: q.tag || ch.title, src: ch.title || '',
@@ -68,6 +71,7 @@
           });
         });
         (ch.practices || []).forEach(function (q, i) {
+          if (!q.options || q.options.length !== 5) return;
           pools[g.sub].push({
             id: 'pr-' + ch.id + '-' + i, sub: g.sub, subjectName: sname,
             tag: '章节练习', src: ch.title || '',

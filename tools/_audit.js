@@ -75,6 +75,15 @@ BANKS.forEach(function (b) {
         var f = String(o).match(/\d+\.\d{3,}/);
         if (f) issues.push(no + ' 选项' + k + ' 出现未约小数 ' + f[0]);
       });
+      var blob2 = q.q + ' ' + (q.steps || []).join(' ');
+      if (/[−-]\s*-/.test(blob2)) issues.push(no + ' 出现减负数的写法');
+      var POSU = /(天|小时|分钟|秒|克|千克|米|厘米|千米|元|万元|人|名|个|本|件|台|升|页|岁|平方米|平方厘米|立方米|%)/;
+      var corr = String((q.options || [])[q.answer] || '');
+      if (POSU.test(corr)) (q.options || []).forEach(function (o, k) {
+        if (k === q.answer) return;
+        var m2 = String(o).match(/^(-?\d+(?:\.\d+)?)/);
+        if (m2 && Number(m2[1]) <= 0) issues.push(no + ' 正数量词题出现非正干扰项 ' + o);
+      });
     }
     /* 通用文案残留检查 */
     var all = q.q + ' ' + (q.options || []).join(' ') + ' ' + (q.steps || []).join(' ') + ' ' + (q.why || []).join(' ');
@@ -84,6 +93,18 @@ BANKS.forEach(function (b) {
   console.log('\n=== ' + b.name + ' ===');
   console.log('题数 ' + arr.length + '，板块 ' + Object.keys(tagCount).length + '，题干去重 ' + Object.keys(stems).length);
   console.log('答案分布 ' + JSON.stringify(dist));
+
+  /* 骨架门禁：同一板块内，题干数字归一后至少要有 4 种不同句式 */
+  var skByTag = {};
+  arr.forEach(function (q) {
+    var sk = String(q.q).replace(/[0-9]+(?:\.[0-9]+)?/g, '#').replace(/\s+/g, '');
+    (skByTag[q.tag] = skByTag[q.tag] || {})[sk] = 1;
+  });
+  Object.keys(skByTag).forEach(function (t) {
+    var n = Object.keys(skByTag[t]).length;
+    if (n < 4) issues.push('板块「' + t + '」只有 ' + n + ' 种句式，同一句式换数字不合格（需 ≥4）');
+  });
+
   if (issues.length) {
     console.log('问题 ' + issues.length + ' 条：');
     issues.slice(0, 40).forEach(function (x) { console.log('  ' + x); });
